@@ -27,23 +27,30 @@ jobs:
           cp ../../probe/exit_probe.dart lib/exit_probe.dart
           flutter pub get
           flutter build windows --release -t lib/exit_probe.dart
-      - name: Close the app, five times per case
+          cd ../..
+          flutter create --platforms windows --project-name plain plain >/dev/null
+          cp probe/plain.dart plain/lib/main.dart
+          cd plain && flutter build windows --release
+      - name: Close the app, ten times per case
         shell: pwsh
-        working-directory: fl/example
         run: |
-          $k='HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps'
-          New-Item $k -Force | Out-Null; New-Item C:\dumps -ItemType Directory -Force | Out-Null
-          Set-ItemProperty $k DumpFolder C:\dumps; Set-ItemProperty $k DumpType 1 -Type DWord
-          $exe=(Resolve-Path build/windows/x64/runner/Release/flutter_litert_example.exe).Path
-          foreach ($case in 'none','cpu','gpu','gpu,cpu') { foreach ($i in 1..5) {
-            $env:EXIT_PROBE_ACCEL=$case; $env:EXIT_PROBE_LOG="$PWD\e.log"; Remove-Item e.log -ErrorAction Ignore
+          $probe=(Resolve-Path fl/example/build/windows/x64/runner/Release/flutter_litert_example.exe).Path
+          $plain=(Resolve-Path plain/build/windows/x64/runner/Release/plain.exe).Path
+          function Close-App($exe,$how,$case,$n) { foreach ($i in 1..$n) {
+            $log="$PWD\e.log"; Remove-Item $log -ErrorAction Ignore
+            $env:EXIT_PROBE_CASE=$case; $env:EXIT_PROBE_HOW=$how; $env:EXIT_PROBE_LOG=$log
             $p=Start-Process $exe -PassThru -RedirectStandardError err.txt -RedirectStandardOutput out.txt; $h=$p.Handle
-            if (-not $p.WaitForExit(120000)) { $p.Kill(); $c='HUNG' } else { $c='0x{0:X8}' -f $p.ExitCode }
-            "EXIT ${{ matrix.lib }} [$case] $i code=$c $((Get-Content e.log) -join '|')"
+            $sent='-'
+            if ($how -eq 'window') {
+              $end=(Get-Date).AddSeconds(120)
+              while ((Get-Date) -lt $end -and -not $p.HasExited -and -not ((Get-Content $log -ErrorAction Ignore) -contains 'ready')) { Start-Sleep -Milliseconds 200 }
+              $p.Refresh(); $sent=$p.CloseMainWindow()
+            }
+            if (-not $p.WaitForExit(60000)) { $p.Kill(); $c='HUNG' } else { $c='0x{0:X8}' -f $p.ExitCode }
+            "EXIT ${{ matrix.lib }} $how [$case] $i code=$c sent=$sent $((Get-Content $log -ErrorAction Ignore) -join '|')"
           } }
-          Start-Sleep 5
-          Get-WinEvent -FilterHashtable @{LogName='Application';ProviderName='Application Error'} -ErrorAction Ignore | Select-Object -First 4 | ForEach-Object { "CRASH " + ($_.Message -replace '\s+',' ') }
-          $cdb=Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\cdb.exe' -ErrorAction Ignore
-          $d=Get-ChildItem C:\dumps\*.dmp -ErrorAction Ignore | Select-Object -Last 1
-          if ($cdb -and $d) { & $cdb.FullName -z $d.FullName -y 'srv*C:\sym*https://msdl.microsoft.com/download/symbols' -c '.ecxr;kn 40;q' | Select-Object -Last 60 }
+          Close-App $plain window plain 3
+          Close-App $plain inside plain 3
+          Close-App $probe inside none 3
+          foreach ($case in 'none','cpu','gpu','gpu-open','worker','worker-open') { Close-App $probe window $case 10 }
           exit 0
