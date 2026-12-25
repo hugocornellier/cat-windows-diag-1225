@@ -1,0 +1,49 @@
+name: app exit on Windows, old and fixed code
+on: push
+permissions: {contents: read}
+jobs:
+  exit:
+    name: ${{ matrix.lib }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {lib: fixed, ref: bbe1623d94da99e4df1c12db428e71b545d79fb9}
+          - {lib: old, ref: 4b4c7689859a10492bc35a08dfb26f0c6078add2}
+    runs-on: windows-2022
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+        with: {path: probe}
+      - uses: actions/checkout@v7
+        with: {repository: hcornellier/flutter_litert, ref: bbe1623d94da99e4df1c12db428e71b545d79fb9, path: fl, fetch-depth: 0}
+      - run: git -C fl checkout ${{ matrix.ref }} -- lib
+      - uses: ./fl/.github/actions/flutter
+        with: {flutter-version: '3.50.0'}
+      - name: Build
+        shell: bash
+        working-directory: fl/example
+        run: |
+          cp ../../probe/exit_probe.dart lib/exit_probe.dart
+          flutter pub get
+          flutter build windows --release -t lib/exit_probe.dart
+      - name: Close the app, five times per case
+        shell: pwsh
+        working-directory: fl/example
+        run: |
+          $k='HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps'
+          New-Item $k -Force | Out-Null; New-Item C:\dumps -ItemType Directory -Force | Out-Null
+          Set-ItemProperty $k DumpFolder C:\dumps; Set-ItemProperty $k DumpType 1 -Type DWord
+          $exe=(Resolve-Path build/windows/x64/runner/Release/flutter_litert_example.exe).Path
+          foreach ($case in 'none','cpu','gpu','gpu,cpu') { foreach ($i in 1..5) {
+            $env:EXIT_PROBE_ACCEL=$case; $env:EXIT_PROBE_LOG="$PWD\e.log"; Remove-Item e.log -ErrorAction Ignore
+            $p=Start-Process $exe -PassThru -RedirectStandardError err.txt -RedirectStandardOutput out.txt; $h=$p.Handle
+            if (-not $p.WaitForExit(120000)) { $p.Kill(); $c='HUNG' } else { $c='0x{0:X8}' -f $p.ExitCode }
+            "EXIT ${{ matrix.lib }} [$case] $i code=$c $((Get-Content e.log) -join '|')"
+          } }
+          Start-Sleep 5
+          Get-WinEvent -FilterHashtable @{LogName='Application';ProviderName='Application Error'} -ErrorAction Ignore | Select-Object -First 4 | ForEach-Object { "CRASH " + ($_.Message -replace '\s+',' ') }
+          $cdb=Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\cdb.exe' -ErrorAction Ignore
+          $d=Get-ChildItem C:\dumps\*.dmp -ErrorAction Ignore | Select-Object -Last 1
+          if ($cdb -and $d) { & $cdb.FullName -z $d.FullName -y 'srv*C:\sym*https://msdl.microsoft.com/download/symbols' -c '.ecxr;kn 40;q' | Select-Object -Last 60 }
+          exit 0
