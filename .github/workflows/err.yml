@@ -38,7 +38,7 @@ jobs:
           x=(); [ ${{ matrix.os }} = linux ] && x=(xvfb-run -a)
           ok=0
           for i in $(seq 1 10); do
-            if "${x[@]}" flutter test integration_test/detect_error_test.dart -d ${{ matrix.os }} > out.txt 2>&1 && grep -q "All tests passed" out.txt; then ok=$((ok+1)); echo "ROUND $i ok"; else echo "ROUND $i FAILED"; tail -40 out.txt; fi
+            if "${x[@]}" flutter test -r expanded integration_test/detect_error_test.dart -d ${{ matrix.os }} > out.txt 2>&1 && grep -q "All tests passed" out.txt; then ok=$((ok+1)); echo "ROUND $i ok"; else echo "ROUND $i FAILED"; tail -40 out.txt; fi
           done
           echo "TOTAL $ok of 10"; [ $ok = 10 ]
       - name: The old code must fail this test
@@ -46,5 +46,5 @@ jobs:
         run: |
           git checkout -q HEAD -- ../lib
           x=(); [ ${{ matrix.os }} = linux ] && x=(xvfb-run -a)
-          if "${x[@]}" flutter test integration_test/detect_error_test.dart -d ${{ matrix.os }} > out.txt 2>&1; then echo "OLD CODE PASSED"; exit 1; fi
+          if "${x[@]}" flutter test -r expanded integration_test/detect_error_test.dart -d ${{ matrix.os }} > out.txt 2>&1; then echo "OLD CODE PASSED"; exit 1; fi
           grep -E "Expected|Actual|Which|returned" out.txt | head -5; echo "OLD CODE FAILED AS IT SHOULD"
