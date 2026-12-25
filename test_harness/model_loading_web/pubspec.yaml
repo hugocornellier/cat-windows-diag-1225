@@ -1,0 +1,33 @@
+name: model_loading_web
+description: >-
+  Web test harness for face_detection_tflite's model loading (one file bundled
+  with download_models --models). Not part of the published package.
+publish_to: 'none'
+version: 1.0.0
+
+environment:
+  sdk: '>=3.10.0 <4.0.0'
+  flutter: '>=3.47.5'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  face_detection_tflite:
+    path: ../../
+  flutter_litert: ^4.5.0
+
+dev_dependencies:
+  flutter_lints: ^6.0.0
+  # Cache Storage checks in the integration test (already a dependency of
+  # face_detection_tflite).
+  web: ^1.1.1
+  flutter_test:
+    sdk: flutter
+  integration_test:
+    sdk: flutter
+
+flutter:
+  assets:
+    # Filled by `dart run face_detection_tflite:download_models --models ...`
+    # (mode B: only the chosen file is bundled).
+    - assets/face_detection_tflite/models/

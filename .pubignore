@@ -1,0 +1,94 @@
+# Miscellaneous
+*.class
+*.log
+*.pyc
+*.swp
+.DS_Store
+.atom/
+.build/
+.buildlog/
+.history
+.svn/
+.swiftpm/
+migrate_working_dir/
+
+# IntelliJ related
+*.iml
+*.ipr
+*.iws
+.idea/
+
+# VS Code
+.vscode/
+
+# Flutter/Dart/Pub related
+**/doc/api/
+**/ios/Flutter/.last_build_id
+.dart_tool/
+.flutter-plugins-dependencies
+.pub-cache/
+.pub/
+build/
+/coverage/
+
+# Symbolication related
+app.*.symbols
+
+# Obfuscation related
+app.*.map.json
+
+# Android Studio will place build artifacts here
+/android/app/debug
+/android/app/profile
+/android/app/release
+
+# Exclude from pub.dev archive (referenced via GitHub URLs)
+assets/screenshots/
+assets/demos/
+example/assets/
+
+# Reference model-card PDFs: not loaded at runtime, linked from the README.
+doc/
+
+# Second example app: pub.dev only renders example/, so this just duplicates assets.
+example_web/
+
+# README/demo sample images: not declared as runtime assets (only assets/models is).
+assets/samples/
+
+# Dev-only scripts and tools, not useful to package consumers.
+runAllTests.sh
+runBenchmark.sh
+runWebBenchmark.sh
+example/run_integration_tests.sh
+example/run_integration_tests_windows.ps1
+example/tool/
+
+# Example Podfiles: CocoaPods is only needed locally for the optional MLKit benchmark.
+example/**/Podfile
+example/**/Podfile.lock
+
+# Package tests: not needed by consumers of the published archive
+test/
+android/src/test/
+windows/test/
+linux/test/
+
+# Example app: keep example/lib and example/pubspec.yaml (pub.dev Example tab and pana);
+# exclude runner scaffolding and tests, which only matter when cloning from GitHub
+example/android/
+example/ios/
+example/macos/
+example/windows/
+example/linux/
+example/web/
+example/integration_test/
+example/test_driver/
+example/test/
+
+# Model files: apps get them with `dart run face_detection_tflite:download_models`
+# or at runtime. They stay tracked in git for the models-v1/models-v2 tags.
+assets/models/*.tflite
+
+# Web harness for the model-loading tests.
+test_harness/
