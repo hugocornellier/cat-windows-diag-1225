@@ -1,3 +1,40 @@
+diff --git a/.github/workflows/integration.yml b/.github/workflows/integration.yml
+index 9e557f6..2934a1c 100644
+--- a/.github/workflows/integration.yml
++++ b/.github/workflows/integration.yml
+@@ -235,6 +235,7 @@ jobs:
+             dachshund_debug_test.dart
+             pipeline_test.dart
+             model_loading_integration_test.dart
++            detect_error_test.dart
+           )
+           FAILED=()
+           for f in "${TEST_FILES[@]}"; do
+@@ -358,7 +359,7 @@ jobs:
+           # the stream is connected (flutter_litert's scripts/ios_simulator_launch).
+           launch_gate="$GITHUB_WORKSPACE/.github/scripts/ios_simulator_launch"
+           export IOS_LAUNCH_GATE_LOG="$RUNNER_TEMP/ios-launch-gate.log"
+-          for test_file in dog_detector_integration_test.dart model_loading_integration_test.dart; do
++          for test_file in dog_detector_integration_test.dart model_loading_integration_test.dart detect_error_test.dart; do
+           ok=0
+           for attempt in $(seq 1 "$max"); do
+             log="$RUNNER_TEMP/ios-${test_file%.dart}-attempt-$attempt.log"
+@@ -711,6 +712,7 @@ jobs:
+             dachshund_debug_test.dart
+             pipeline_test.dart
+             model_loading_integration_test.dart
++            detect_error_test.dart
+           )
+           FAILED=()
+           for f in "${TEST_FILES[@]}"; do
+@@ -873,6 +875,7 @@ jobs:
+             dachshund_debug_test.dart
+             pipeline_test.dart
+             model_loading_integration_test.dart
++            detect_error_test.dart
+           )
+           FAILED=()
+           for f in "${TEST_FILES[@]}"; do
 diff --git a/example/integration_test/detect_error_test.dart b/example/integration_test/detect_error_test.dart
 new file mode 100644
 index 0000000..7eb013d

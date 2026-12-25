@@ -1,0 +1,62 @@
+name: model errors reach the caller, ten Android rounds
+on: push
+permissions: {contents: read}
+jobs:
+  ten:
+    name: ${{ matrix.pkg }} android ${{ matrix.shard }}
+    strategy:
+      fail-fast: false
+      matrix:
+        pkg: [cat_detection, dog_detection, animal_detection]
+        shard: [1, 2]
+    runs-on: ubuntu-latest
+    timeout-minutes: 100
+    defaults: {run: {shell: bash}}
+    steps:
+      - uses: actions/checkout@v7
+        with: {path: ci}
+      - id: base
+        run: echo "sha=$(cat ci/${{ matrix.pkg }}.base)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v7
+        with: {repository: 'hugocornellier/${{ matrix.pkg }}', ref: '${{ steps.base.outputs.sha }}', path: pkg}
+      - run: git -C pkg apply --verbose ../ci/${{ matrix.pkg }}.patch
+      - uses: actions/setup-java@v6
+        with: {distribution: temurin, java-version: '17'}
+      - uses: subosito/flutter-action@v2
+        with: {channel: stable, cache: true}
+      - uses: ./pkg/.github/actions/gradle-repositories
+      - name: Get packages and models
+        working-directory: pkg/example
+        run: |
+          for try in 1 2 3; do flutter pub get && dart run ${{ matrix.pkg }}:download_models && break; [ $try = 3 ] && exit 1; sleep 30; done
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Install the Android NDK, emulator and system image
+        run: |
+          set -u
+          ndk=$(sed -n 's/.*val ndkVersion: String = "\(.*\)".*/\1/p' "$FLUTTER_ROOT/packages/flutter_tools/gradle/src/main/kotlin/FlutterExtension.kt")
+          test -n "$ndk"
+          m="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$m" --licenses > /dev/null || true
+          for package in "ndk;$ndk" emulator "system-images;android-34;google_apis;x86_64"; do
+            dir="$ANDROID_HOME/${package//;//}"
+            for try in 1 2 3; do
+              "$m" --install "$package" --channel=0 > /dev/null && [ -e "$dir/package.xml" ] && break
+              [ $try = 3 ] && exit 1
+              rm -rf "$dir" "$ANDROID_HOME"/.temp; sleep 10
+            done
+          done
+      - name: Five rounds
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          disable-animations: true
+          working-directory: pkg/example
+          script: bash ../../ci/android-rounds.sh ${{ matrix.shard }}
