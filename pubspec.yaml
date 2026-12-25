@@ -1,0 +1,65 @@
+name: pose_detection
+description: Pose, person and landmark detection using on-device LiteRT (formerly TensorFlow Lite) models.
+version: 4.0.3
+
+repository: https://github.com/hugocornellier/pose_detection
+homepage: https://github.com/hugocornellier/pose_detection
+
+topics:
+  - litert
+  - tflite
+  - pose-detection
+  - computer-vision
+  - on-device-ml
+
+environment:
+  sdk: ">=3.10.0 <4.0.0"
+  # flutter_test in Flutter 3.44 and earlier pins meta 1.18.0, which cannot
+  # coexist with dartcv4 2.3.3 (meta ^1.19.0). 3.47.5 is the validated floor.
+  flutter: ">=3.47.5"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_litert: ^4.5.0
+  opencv_dart: ^2.2.2
+  # Direct constraint that sets the oldest dartcv4 an app can get; no Dart
+  # source imports it. 2.3.3 is the floor because releases before 2.3.2 have a
+  # use-after-free in calls such as resize (opencv_dart issue #464), and 2.3.3
+  # fixes one more. It also keeps out releases whose iOS CMake hook hardcodes a
+  # 12.0 deployment target (rejected by Xcode 27).
+  dartcv4: ^2.3.3
+  # dartcv4's link hook needs the hooks 2.x LinkInput API, but dartcv4 itself
+  # still declares hooks >=1.0.0. With 2.3.3 its native_toolchain_cmake already
+  # asks for hooks 2.1 or newer; this floor stays as a direct guard, since hooks
+  # 1.x fails every profile and release build.
+  hooks: ^2.0.0
+  meta: ^1.19.0
+  web: ^1.1.1
+  flutter_web_plugins:
+    sdk: flutter
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  # Model files (.tflite) are no longer bundled in the package: the app gets
+  # them at build time (dart run pose_detection:download_models) or at runtime
+  # (PoseModels.download / bundledThenDownload). See "Getting the models".
+  plugin:
+    platforms:
+      ios:
+        dartPluginClass: PoseDetectionDart
+      android:
+        dartPluginClass: PoseDetectionDart
+      macos:
+        dartPluginClass: PoseDetectionDart
+      windows:
+        pluginClass: PoseDetectionPlugin
+      linux:
+        pluginClass: PoseDetectionPlugin
+      web:
+        pluginClass: PoseDetectionWeb
+        fileName: pose_detection_web.dart

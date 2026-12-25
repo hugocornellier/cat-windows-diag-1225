@@ -1,0 +1,265 @@
+name: ten mac pose_detection
+
+on:
+  push:
+
+jobs:
+  integration-macos:
+    name: Integration macOS (${{ matrix.flutter-channel }})
+    runs-on: macos-15
+    continue-on-error: ${{ matrix.flutter-channel == 'beta' }}
+    timeout-minutes: 170
+    strategy:
+      fail-fast: false
+      matrix:
+        flutter-channel: [stable]
+    steps:
+      - uses: actions/checkout@v7
+
+      # The example's video player needs Xcode 26; the runner's default is 16.4.
+      - name: Select Xcode 26.3
+        run: |
+          sudo xcode-select -s /Applications/Xcode_26.3.app/Contents/Developer
+          xcodebuild -version
+          test "$(xcodebuild -version | head -n 1)" = "Xcode 26.3"
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: ${{ matrix.flutter-channel }}
+          cache: true
+
+      - name: Cache CocoaPods
+        uses: actions/cache@v6
+        with:
+          path: example/macos/Pods
+          key: pods-macos-${{ hashFiles('example/macos/Podfile.lock') }}
+          restore-keys: pods-macos-
+
+      # No restore-keys, for the same reason as the Linux job below.
+      - name: Cache opencv_dart native build
+        uses: actions/cache@v6
+        with:
+          path: example/.dart_tool/hooks_runner/shared
+          key: opencv-native-macos-${{ hashFiles('pubspec.lock', 'example/pubspec.lock') }}
+
+      - name: Install example dependencies
+        run: flutter pub get
+        working-directory: example
+
+      - name: Cache model files
+        uses: actions/cache@v6
+        with:
+          path: example/assets/pose_detection/models
+          key: pose_detection-models-${{ hashFiles('lib/src/model_loading/pose_detection_model_manifest.dart') }}
+
+      # The package ships no model files. Mode A: with no flags the command
+      # scans example/lib for the API it uses and bundles those models (all
+      # four here). Files already present with the right SHA-256 are skipped.
+      # `dart run` first runs the dartcv4 native build hook (OpenCV), up to
+      # about 9 minutes cold; the command itself takes seconds.
+      - name: Download models
+        working-directory: example
+        shell: bash
+        timeout-minutes: 170
+        run: |
+          # `dart run` first builds OpenCV (dartcv4), which downloads its source
+          # from GitHub with no retry of its own, so try 3 times.
+          for try in 1 2 3; do
+            dart run pose_detection:download_models && break
+            if [ "$try" -eq 3 ]; then echo "::error::download_models failed 3 times"; exit 1; fi
+            echo "::warning::download_models attempt $try failed; retrying in 30 s"
+            sleep 30
+          done
+          test "$(ls assets/pose_detection/models/*.tflite | wc -l)" -eq 4
+
+      # The app build downloads the OpenCV source from GitHub with no retry of
+      # its own. Do it here with 3 tries; the tests below reuse it, and a
+      # failed test is never run again.
+      - name: Build OpenCV for the app tests
+        working-directory: example
+        shell: bash
+        run: |
+          for try in 1 2 3; do
+            flutter build macos --debug && break
+            if [ "$try" -eq 3 ]; then echo "::error::flutter build macos --debug failed 3 times"; exit 1; fi
+            echo "::warning::flutter build macos --debug attempt $try failed; retrying in 30 s"
+            sleep 30
+          done
+
+      # Due to a Flutter macOS test runner bug, tests must be run one file
+      # at a time with a process kill between runs. Running them together
+      # causes "Failed to foreground app" / "Error waiting for a debug
+      # connection" errors.
+      - name: Run integration tests (sequential, one file at a time)
+        working-directory: example
+        run: |
+          set -e
+          TEST_FILES=(
+            model_loading_integration_test.dart
+          )
+          FAILED=()
+          for f in "${TEST_FILES[@]}"; do
+            echo "========================================="
+            echo "Running: $f"
+            echo "========================================="
+            pkill -9 -f "pose_detection_example" 2>/dev/null || true
+            sleep 2
+            if ! flutter test "integration_test/$f" -d macos; then
+              FAILED+=("$f")
+              echo "::error::FAILED: $f"
+            fi
+          done
+          if [ ${#FAILED[@]} -gt 0 ]; then
+            echo ""
+            echo "========================================="
+            echo "FAILED TESTS:"
+            printf '  - %s\n' "${FAILED[@]}"
+            echo "========================================="
+            exit 1
+          fi
+          echo "All ${#TEST_FILES[@]} test files passed."
+
+  integration-ios:
+    name: Integration iOS (${{ matrix.flutter-channel }})
+    runs-on: macos-15
+    continue-on-error: ${{ matrix.flutter-channel == 'beta' }}
+    timeout-minutes: 170
+    strategy:
+      fail-fast: false
+      matrix:
+        flutter-channel: [stable]
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: ${{ matrix.flutter-channel }}
+          cache: true
+
+      - name: Select Xcode 26.3
+        run: |
+          sudo xcode-select -s /Applications/Xcode_26.3.app/Contents/Developer
+          xcodebuild -version
+          test "$(xcodebuild -version | head -n 1)" = "Xcode 26.3"
+
+      - name: Disable Swift Package Manager
+        run: flutter config --no-enable-swift-package-manager
+
+      # No restore-keys, for the same reason as the Linux job below.
+      - name: Cache opencv_dart native build
+        uses: actions/cache@v6
+        with:
+          path: example/.dart_tool/hooks_runner/shared
+          key: opencv-native-ios-${{ hashFiles('pubspec.lock', 'example/pubspec.lock') }}
+
+      - name: Install example dependencies
+        run: flutter pub get
+        working-directory: example
+
+      - name: Cache model files
+        uses: actions/cache@v6
+        with:
+          path: example/assets/pose_detection/models
+          key: pose_detection-models-${{ hashFiles('lib/src/model_loading/pose_detection_model_manifest.dart') }}
+
+      # The package ships no model files. Mode A: with no flags the command
+      # scans example/lib for the API it uses and bundles those models (all
+      # four here). Files already present with the right SHA-256 are skipped.
+      # `dart run` first runs the dartcv4 native build hook (OpenCV), up to
+      # about 9 minutes cold; the command itself takes seconds.
+      - name: Download models
+        working-directory: example
+        shell: bash
+        timeout-minutes: 170
+        run: |
+          # `dart run` first builds OpenCV (dartcv4), which downloads its source
+          # from GitHub with no retry of its own, so try 3 times.
+          for try in 1 2 3; do
+            dart run pose_detection:download_models && break
+            if [ "$try" -eq 3 ]; then echo "::error::download_models failed 3 times"; exit 1; fi
+            echo "::warning::download_models attempt $try failed; retrying in 30 s"
+            sleep 30
+          done
+          test "$(ls assets/pose_detection/models/*.tflite | wc -l)" -eq 4
+
+      - name: Boot iOS simulator
+        run: |
+          UDID=$(xcrun simctl list devices available --json | python3 -c "
+          import json, sys
+          devices = json.load(sys.stdin)['devices']
+          iphones = [d for runtime in devices.values() for d in runtime if 'iPhone' in d['name']]
+          print(iphones[0]['udid'])
+          ")
+          echo "Booting $UDID"
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b
+          open -a Simulator --args -CurrentDeviceUDID "$UDID" || true
+          echo "SIMULATOR_UDID=$UDID" >> "$GITHUB_ENV"
+
+      # Each attempt is bounded: the first one also does the cold Xcode build
+      # (13 to 20 minutes), later ones build warm in about a minute. A hang
+      # fails here, long before the job limit.
+      - name: Run integration tests on iOS simulator
+        working-directory: example
+        timeout-minutes: 170
+        run: |
+          set +e
+          cold_build_timeout=1800
+          attempt_timeout=7000
+          max=3
+          poll=5
+          # flutter_tools finds the app's VM service only through a simulator
+          # log stream that it starts together with `simctl launch`, and waits
+          # for it with no timeout. An app that prints the URL before the
+          # stream connects leaves `flutter test` silent forever. This xcrun
+          # stand-in holds the launch until the stream is connected.
+          launch_gate="$GITHUB_WORKSPACE/.github/scripts/ios_simulator_launch"
+          export IOS_LAUNCH_GATE_LOG="$RUNNER_TEMP/ios-launch-gate.log"
+          infra='(unable to start the app|could not build the application|failed to (install|launch|foreground)|error waiting for a debug connection|lost connection to device|no devices found|no supported devices|(^|[^0-9])0 tests? passed)'
+          first=1
+          for f in model_loading_integration_test.dart; do
+          ok=0
+          for attempt in $(seq 1 "$max"); do
+            limit="$attempt_timeout"
+            [ "$first" -eq 1 ] && limit="$cold_build_timeout"
+            first=0
+            log="$RUNNER_TEMP/ios-$f-attempt-$attempt.log"
+            rm -f "$log" "$IOS_LAUNCH_GATE_LOG"
+            echo "::group::iOS integration tests: $f (attempt $attempt/$max, limit ${limit}s)"
+            PATH="$launch_gate:$PATH" flutter test "integration_test/$f" \
+              -d "$SIMULATOR_UDID" --timeout 600s > "$log" 2>&1 &
+            pid=$!
+            verdict=""
+            elapsed=0
+            while [ "$elapsed" -lt "$limit" ]; do
+              if grep -qaiE "$infra" "$log"; then verdict="infra"; break; fi
+              if grep -qaiE "([1-9][0-9]* tests? failed|some tests failed|passed, [1-9][0-9]* failed)" "$log"; then verdict="testfail"; break; fi
+              if grep -qaE "([1-9][0-9]* tests? passed|All tests passed)" "$log"; then verdict="pass"; break; fi
+              kill -0 "$pid" 2>/dev/null || { verdict="exited"; break; }
+              sleep "$poll"; elapsed=$((elapsed+poll))
+            done
+            [ -z "$verdict" ] && verdict="timeout after ${limit}s"
+            kill -TERM "$pid" 2>/dev/null; sleep 30; kill -KILL "$pid" 2>/dev/null; wait "$pid" 2>/dev/null
+            cat "$log"
+            cat "$IOS_LAUNCH_GATE_LOG" 2>/dev/null
+            echo "::endgroup::"
+            # Authoritative: flutter prints its success summary only when the whole
+            # suite passed, so a clean pass in the log wins over any timeout/exit verdict.
+            if grep -qaE "([1-9][0-9]* tests? passed|All tests passed)" "$log" && ! grep -qaiE "$infra|[1-9][0-9]* tests? failed|some tests failed|passed, [1-9][0-9]* failed" "$log"; then verdict="pass"; fi
+            if [ "$verdict" = "pass" ]; then echo "iOS integration tests ($f) passed on attempt $attempt"; ok=1; break; fi
+            if [ "$verdict" = "testfail" ]; then echo "::error::iOS real test failure in $f on attempt $attempt"; exit 1; fi
+            echo "::warning::iOS attempt $attempt of $f failed ($verdict); retrying with a fresh simulator"
+            if [ "$attempt" -lt "$max" ]; then
+              # The kill above reaches only flutter; a leftover xcodebuild
+              # keeps the build database locked for the retry.
+              pkill -9 xcodebuild 2>/dev/null || true
+              pkill -9 -f XCBBuildService 2>/dev/null || true
+              xcrun simctl shutdown "$SIMULATOR_UDID" 2>/dev/null || true
+              xcrun simctl erase "$SIMULATOR_UDID" 2>/dev/null || true
+              xcrun simctl boot "$SIMULATOR_UDID" 2>/dev/null || true
+              xcrun simctl bootstatus "$SIMULATOR_UDID" -b
+            fi
+          done
+          if [ "$ok" -ne 1 ]; then echo "::error::iOS integration tests ($f) failed after $max attempts"; exit 1; fi
+          done
+
