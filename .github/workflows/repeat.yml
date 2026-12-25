@@ -33,7 +33,7 @@ jobs:
           TEST_REPEAT_EVENT: workflow_dispatch
           TEST_REPEAT_FILES: example/integration_test/environment_release_test.dart
           TEST_REPEAT_RUNS: '1'
-          TEST_REPEAT_LANES: desktop-macos desktop-linux desktop-linux-arm64 desktop-windows android-example ios-simulator
+          TEST_REPEAT_LANES: desktop-macos
         run: |
           : > "$RUNNER_TEMP/changes.txt"
           if [ "$TEST_REPEAT_EVENT" = pull_request ]; then

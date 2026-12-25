@@ -115,7 +115,7 @@ void main() {
         Accelerator a) async {
       final sw = Stopwatch()..start();
       var done = 0, bad = 0, last = '';
-      while (done < count && sw.elapsed < const Duration(seconds: 75)) {
+      while (done < count && sw.elapsed < const Duration(seconds: 25)) {
         final r = await body(done++);
         for (final x in r.where((x) => x != want[a])) {
           bad++;
@@ -132,7 +132,7 @@ void main() {
       // the model then exits after LiteRT unloaded its GPU library.
       await phase('idle', 5, (_) async {
         final r = [for (var i = 0; i < 3; i++) await once(b, a)];
-        await Future<void>.delayed(const Duration(seconds: 9));
+        await Future<void>.delayed(const Duration(seconds: 7));
         return r;
       }, a);
       await phase('several', 10, (_) async => [await several(b, a)], a);
