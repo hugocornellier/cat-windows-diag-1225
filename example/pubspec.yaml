@@ -1,0 +1,57 @@
+name: cat_detection_example
+description: Cat detection example app
+publish_to: 'none'
+version: 1.0.0
+
+environment:
+  sdk: '>=3.10.0 <4.0.0'
+  flutter: '>=3.47.5'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  cat_detection:
+    path: ../
+  # Only for the model-loading test: animal_detection's own provider reads
+  # the animal files cat_detection bundles and caches.
+  animal_detection: ^5.0.3
+  image_picker: ^1.2.1
+  file_selector: ^1.1.0
+  file_selector_macos: ^0.9.5
+  opencv_dart: ^2.2.2
+  dartcv4: ^2.3.3
+  flutter_litert: ^4.5.0
+  camera: ^0.12.0
+  camera_desktop: ^3.0.0
+  sensors_plus: ^7.1.1
+  video_player: ^2.9.2
+  path_provider: ^2.1.5
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+  integration_test:
+    sdk: flutter
+
+hooks:
+  user_defines:
+    dartcv4:
+      # Xcode 27 rejects deployment targets below iOS 15. Hook user-defines are
+      # only honoured from the root package, so every consuming app sets this.
+      ios:
+        deployment_target: '15.0'
+      include_modules:
+        - imgcodecs
+        - imgproc
+        - videoio
+
+flutter:
+  uses-material-design: true
+  assets:
+    - integration_test/test_images/
+    # Filled by `dart run cat_detection:download_models` (see README): the
+    # cat files, and the animal_detection files in animal_detection's own
+    # folder (shared with that package).
+    - assets/cat_detection/models/
+    - assets/animal_detection/models/
