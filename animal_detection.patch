@@ -1,0 +1,115 @@
+diff --git a/example/integration_test/detect_error_test.dart b/example/integration_test/detect_error_test.dart
+new file mode 100644
+index 0000000..6a8aefb
+--- /dev/null
++++ b/example/integration_test/detect_error_test.dart
+@@ -0,0 +1,45 @@
++// A model error during detect() must reach the caller. It used to come back as
++// an empty list, which looks the same as "nothing in this picture".
++
++import 'package:animal_detection/animal_detection.dart';
++// ignore: implementation_imports
++import 'package:animal_detection/src/animal_detector_core.dart';
++import 'package:flutter/services.dart';
++import 'package:flutter_test/flutter_test.dart';
++import 'package:integration_test/integration_test.dart';
++import 'package:opencv_dart/opencv_dart.dart' as cv;
++
++class _FailingCore extends AnimalDetectorCore {
++  _FailingCore() : super(enablePose: false);
++
++  @override
++  Future<List<Animal>> detectFromMat(
++    cv.Mat image, {
++    required int imageWidth,
++    required int imageHeight,
++  }) async => throw StateError('the model failed');
++}
++
++void main() {
++  IntegrationTestWidgetsFlutterBinding.ensureInitialized();
++
++  testWidgets('detect() reports a model error, not "no animals"', (_) async {
++    final photo = await rootBundle.load('integration_test/test_images/cat.jpg');
++    final core = _FailingCore();
++    await core.initialize(useIsolateInterpreter: false);
++    addTearDown(core.dispose);
++
++    await expectLater(
++      core.detect(photo.buffer.asUint8List()),
++      throwsA(
++        isA<StateError>().having(
++          (e) => e.message,
++          'message',
++          'the model failed',
++        ),
++      ),
++    );
++    // Bytes that are no image still mean "no animals".
++    expect(await core.detect(Uint8List.fromList([0, 1, 2, 3])), isEmpty);
++  });
++}
+diff --git a/lib/src/animal_detector.dart b/lib/src/animal_detector.dart
+index b4364e2..808a8cb 100644
+--- a/lib/src/animal_detector.dart
++++ b/lib/src/animal_detector.dart
+@@ -236,6 +236,9 @@ class AnimalDetector {
+   }
+ 
+   /// Detects animals from encoded JPEG, PNG, or other OpenCV image bytes.
++  ///
++  /// Returns an empty list when the bytes cannot be decoded as an image or no
++  /// animals are found. An error from the models is thrown, not hidden.
+   Future<List<Animal>> detect(Uint8List imageBytes) async {
+     final result = await _requireWorker().sendRequest<List<dynamic>>('detect', {
+       'bytes': TransferableTypedData.fromList([imageBytes]),
+diff --git a/lib/src/animal_detector_core.dart b/lib/src/animal_detector_core.dart
+index 675f40d..8598f09 100644
+--- a/lib/src/animal_detector_core.dart
++++ b/lib/src/animal_detector_core.dart
+@@ -281,7 +281,7 @@ class AnimalDetectorCore {
+   /// Decodes the image bytes using OpenCV and runs the detection pipeline.
+   ///
+   /// Returns a list of [Animal] objects. Returns an empty list if image decoding
+-  /// fails or no animals are detected.
++  /// fails or no animals are detected. An error from the models is thrown.
+   ///
+   /// Throws [StateError] if called before [initialize].
+   Future<List<Animal>> detect(Uint8List imageBytes) async {
+@@ -290,21 +290,24 @@ class AnimalDetectorCore {
+         'AnimalDetector not initialized. Call initialize() first.',
+       );
+     }
++    // Only a failed decode means "no image, so no animals". An error from the
++    // models must reach the caller: an empty list would look like a real answer.
++    final cv.Mat mat;
+     try {
+-      final mat = cv.imdecode(imageBytes, cv.IMREAD_COLOR);
+-      if (mat.isEmpty) return <Animal>[];
+-      try {
+-        return await detectFromMat(
+-          mat,
+-          imageWidth: mat.cols,
+-          imageHeight: mat.rows,
+-        );
+-      } finally {
+-        mat.dispose();
+-      }
+-    } catch (e) {
++      mat = cv.imdecode(imageBytes, cv.IMREAD_COLOR);
++    } catch (_) {
+       return <Animal>[];
+     }
++    try {
++      if (mat.isEmpty) return <Animal>[];
++      return await detectFromMat(
++        mat,
++        imageWidth: mat.cols,
++        imageHeight: mat.rows,
++      );
++    } finally {
++      mat.dispose();
++    }
+   }
+ 
+   /// Detects animals in an OpenCV Mat image.

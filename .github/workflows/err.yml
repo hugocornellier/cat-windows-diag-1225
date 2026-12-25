@@ -14,21 +14,26 @@ jobs:
     defaults: {run: {shell: bash}}
     steps:
       - uses: actions/checkout@v7
-        with: {ref: 'err/${{ matrix.pkg }}'}
+        with: {path: ci}
+      - id: base
+        run: echo "sha=$(cat ci/${{ matrix.pkg }}.base)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v7
+        with: {repository: 'hugocornellier/${{ matrix.pkg }}', ref: '${{ steps.base.outputs.sha }}', path: pkg}
+      - run: git -C pkg apply --verbose --ignore-whitespace ../ci/${{ matrix.pkg }}.patch
       - if: matrix.os == 'linux'
         run: sudo apt-get update && sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev xvfb libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev nasm
       - uses: subosito/flutter-action@v2
         with: {channel: stable, cache: true}
       - name: Get packages and models
-        working-directory: example
+        working-directory: pkg/example
         run: |
           for try in 1 2 3; do flutter pub get && dart run ${{ matrix.pkg }}:download_models && break; [ $try = 3 ] && exit 1; sleep 30; done
       - name: Build
-        working-directory: example
+        working-directory: pkg/example
         run: |
           for try in 1 2 3; do flutter build ${{ matrix.os }} --debug && break; [ $try = 3 ] && exit 1; sleep 30; done
       - name: Ten rounds
-        working-directory: example
+        working-directory: pkg/example
         run: |
           x=(); [ ${{ matrix.os }} = linux ] && x=(xvfb-run -a)
           ok=0
@@ -37,9 +42,9 @@ jobs:
           done
           echo "TOTAL $ok of 10"; [ $ok = 10 ]
       - name: The old code must fail this test
-        working-directory: example
+        working-directory: pkg/example
         run: |
-          git fetch -q --depth 2 origin err/${{ matrix.pkg }}; git checkout -q FETCH_HEAD~1 -- ../lib
+          git checkout -q HEAD -- ../lib
           x=(); [ ${{ matrix.os }} = linux ] && x=(xvfb-run -a)
           if "${x[@]}" flutter test integration_test/detect_error_test.dart -d ${{ matrix.os }} > out.txt 2>&1; then echo "OLD CODE PASSED"; exit 1; fi
           grep -E "Expected|Actual|Which|returned" out.txt | head -5; echo "OLD CODE FAILED AS IT SHOULD"

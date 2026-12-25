@@ -1,0 +1,120 @@
+diff --git a/example/integration_test/detect_error_test.dart b/example/integration_test/detect_error_test.dart
+new file mode 100644
+index 0000000..7eb013d
+--- /dev/null
++++ b/example/integration_test/detect_error_test.dart
+@@ -0,0 +1,57 @@
++// A model error during detect() must reach the caller. It used to come back as
++// an empty list, which looks the same as "nothing in this picture".
++
++import 'package:dog_detection/dog_detection.dart';
++// ignore: implementation_imports
++import 'package:dog_detection/src/isolate/dog_detector_core.dart';
++// ignore: implementation_imports
++import 'package:dog_detection/src/dog_model_files.dart';
++import 'package:flutter/services.dart';
++import 'package:flutter_test/flutter_test.dart';
++import 'package:integration_test/integration_test.dart';
++import 'package:opencv_dart/opencv_dart.dart' as cv;
++
++class _FailingCore extends DogDetectorCore {
++  _FailingCore() : super(mode: DogDetectionMode.faceOnly);
++
++  @override
++  Future<List<Dog>> detectFromMat(
++    cv.Mat image, {
++    required int imageWidth,
++    required int imageHeight,
++  }) async => throw StateError('the model failed');
++}
++
++void main() {
++  IntegrationTestWidgetsFlutterBinding.ensureInitialized();
++
++  testWidgets('detect() reports a model error, not "no dogs"', (_) async {
++    final photo = await rootBundle.load(
++      'integration_test/test_images/man_cat_dog.png',
++    );
++    final core = _FailingCore();
++    final models = DogModels.bundled();
++    await core.initializeFromBuffers(
++      localizerBytes: await models.load(dogFaceLocalizerModelFile),
++      landmarkBytes: await models.load(
++        dogLandmarkModelFile(DogLandmarkModel.full),
++      ),
++      useIsolateInterpreter: false,
++      useCompiledModel: false,
++    );
++    addTearDown(core.dispose);
++
++    await expectLater(
++      core.detect(photo.buffer.asUint8List()),
++      throwsA(
++        isA<StateError>().having(
++          (e) => e.message,
++          'message',
++          'the model failed',
++        ),
++      ),
++    );
++    // Bytes that are no image still mean "no dogs".
++    expect(await core.detect(Uint8List.fromList([0, 1, 2, 3])), isEmpty);
++  });
++}
+diff --git a/lib/src/dog_detector.dart b/lib/src/dog_detector.dart
+index e3429cc..77fd7af 100644
+--- a/lib/src/dog_detector.dart
++++ b/lib/src/dog_detector.dart
+@@ -415,6 +415,9 @@ class DogDetector {
+   ///
+   /// Decoding and inference both happen in the background isolate.
+   ///
++  /// Returns an empty list when the bytes cannot be decoded as an image or no
++  /// dogs are found. An error from the models is thrown, not hidden.
++  ///
+   /// Throws [StateError] if called before [initialize].
+   Future<List<Dog>> detect(Uint8List imageBytes) async {
+     final worker = _requireWorker();
+diff --git a/lib/src/isolate/dog_detector_core.dart b/lib/src/isolate/dog_detector_core.dart
+index 26db5d9..43e5faf 100644
+--- a/lib/src/isolate/dog_detector_core.dart
++++ b/lib/src/isolate/dog_detector_core.dart
+@@ -306,23 +306,24 @@ class DogDetectorCore {
+     if (!_isInitialized) {
+       throw StateError('DogDetector not initialized. Call initialize() first.');
+     }
++    // Only a failed decode means "no image, so no dogs". An error from the
++    // models must reach the caller: an empty list would look like a real answer.
++    final cv.Mat mat;
+     try {
+-      final mat = cv.imdecode(imageBytes, cv.IMREAD_COLOR);
+-      if (mat.isEmpty) {
+-        return <Dog>[];
+-      }
+-      try {
+-        return await detectFromMat(
+-          mat,
+-          imageWidth: mat.cols,
+-          imageHeight: mat.rows,
+-        );
+-      } finally {
+-        mat.dispose();
+-      }
+-    } catch (e) {
++      mat = cv.imdecode(imageBytes, cv.IMREAD_COLOR);
++    } catch (_) {
+       return <Dog>[];
+     }
++    try {
++      if (mat.isEmpty) return <Dog>[];
++      return await detectFromMat(
++        mat,
++        imageWidth: mat.cols,
++        imageHeight: mat.rows,
++      );
++    } finally {
++      mat.dispose();
++    }
+   }
+ 
+   /// Detects dogs in an OpenCV Mat image.
