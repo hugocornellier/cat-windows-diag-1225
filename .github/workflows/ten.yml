@@ -1,5 +1,7 @@
-name: cat empty result diagnosis
-on: push
+name: cat loop with fix
+on:
+  push:
+    branches: [diag/cat-fix]
 jobs:
   integration-windows:
     name: ${{ matrix.v.n }}
@@ -10,15 +12,10 @@ jobs:
       matrix:
         flutter-channel: [stable]
         v:
-          - {n: ten-1, f: model_loading_integration_test, m: gpu, rel: '0'}
-          - {n: ten-2, f: model_loading_integration_test, m: gpu, rel: '0'}
-          - {n: ten-3, f: model_loading_integration_test, m: gpu, rel: '0'}
-          - {n: loop-gpu-1, f: diag_loop_test, m: gpu, rel: '0'}
-          - {n: loop-gpu-2, f: diag_loop_test, m: gpu, rel: '0'}
-          - {n: loop-gpu-release-1, f: diag_loop_test, m: gpu, rel: '1'}
-          - {n: loop-gpu-release-2, f: diag_loop_test, m: gpu, rel: '1'}
-          - {n: loop-cpu, f: diag_loop_test, m: cpu, rel: '0'}
-          - {n: loop-interp, f: diag_loop_test, m: interp, rel: '0'}
+          - {n: fix-loop-1, f: diag_loop_test, m: gpu, rel: '0'}
+          - {n: fix-loop-2, f: diag_loop_test, m: gpu, rel: '0'}
+          - {n: fix-ten-1, f: model_loading_integration_test, m: gpu, rel: '0'}
+          - {n: fix-ten-2, f: model_loading_integration_test, m: gpu, rel: '0'}
     steps:
       - uses: actions/checkout@v7
 
@@ -66,6 +63,14 @@ jobs:
       - name: Install example dependencies
         run: flutter pub get
         working-directory: example
+
+      - name: Apply the flutter_litert fix
+        shell: bash
+        run: |
+          tr -d '\r' < diag/env_fix.patch > "$RUNNER_TEMP/fix.patch"
+          cd "$(cygpath -u "$PUB_CACHE")/hosted/pub.dev/flutter_litert-4.5.0"
+          patch --binary -p1 < "$RUNNER_TEMP/fix.patch"
+          grep -c _EnvironmentUse lib/src/compiled_model/compiled_model_native.dart
 
       - name: Patch in the diagnostics
         shell: bash
