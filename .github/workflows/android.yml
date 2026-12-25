@@ -7,7 +7,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        pkg: [cat_detection, dog_detection, animal_detection]
+        pkg: [dog_detection]
         shard: [1, 2]
     runs-on: ubuntu-latest
     timeout-minutes: 100

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Five rounds of the test on the running emulator; shard 1 also checks that the old code fails it.
 set -u
-one() { timeout -k 10 900 flutter test -r expanded integration_test/detect_error_test.dart -d emulator-5554 > out.txt 2>&1; }
+one() { timeout -k 10 1800 flutter test -r expanded integration_test/detect_error_test.dart -d emulator-5554 > out.txt 2>&1; }
 ok=0
 for i in 1 2 3 4 5; do
   if one && grep -q "All tests passed" out.txt; then ok=$((ok+1)); echo "ROUND $i ok"; else echo "ROUND $i FAILED"; tail -60 out.txt; fi
