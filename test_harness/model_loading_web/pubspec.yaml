@@ -1,0 +1,36 @@
+name: model_loading_web
+description: >-
+  Web test harness for dog_detection's model loading (the example app is
+  FFI-only, so it cannot run on the web). Not part of the published package.
+publish_to: 'none'
+version: 1.0.0
+
+environment:
+  sdk: '>=3.10.0 <4.0.0'
+  flutter: '>=3.47.5'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  dog_detection:
+    path: ../../
+  animal_detection: ^5.0.3
+  flutter_litert: ^4.5.0
+
+dev_dependencies:
+  flutter_lints: ^6.0.0
+  # Cache Storage checks in the integration test (already a dependency of
+  # dog_detection).
+  web: ^1.1.1
+  flutter_test:
+    sdk: flutter
+  integration_test:
+    sdk: flutter
+
+flutter:
+  assets:
+    # Filled by `dart run dog_detection:download_models --models ...`
+    # (mode B: only the chosen files are bundled). An animal_detection file
+    # goes to animal_detection's own folder.
+    - assets/dog_detection/models/
+    - assets/animal_detection/models/

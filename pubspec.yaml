@@ -1,0 +1,66 @@
+name: dog_detection
+description: "Dog face, landmark, body and pose detection with on-device LiteRT models. Non-commercial use only: the models are CC BY-NC 4.0 and SuperAnimal."
+version: 5.0.3
+homepage: https://github.com/hugocornellier/dog_detection
+repository: https://github.com/hugocornellier/dog_detection
+
+topics:
+  - litert
+  - tflite
+  - dog-detection
+  - computer-vision
+  - on-device-ml
+
+environment:
+  sdk: ">=3.10.0 <4.0.0"
+  # flutter_test in Flutter 3.44 and earlier pins meta 1.18.0, which cannot
+  # coexist with dartcv4 2.3.3 (meta ^1.19.0). 3.47.5 is the validated floor.
+  flutter: ">=3.47.5"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  # 5.0.2 is the first animal_detection on flutter_litert's model loading
+  # core (3.3), the one this package uses, so the shared animal files land in
+  # one cache folder. 5.0.3 is the first that needs dartcv4 2.3.3 (see below).
+  animal_detection: ^5.0.3
+  opencv_dart: ^2.2.2
+  # Direct constraint that sets the oldest dartcv4 an app can get; no Dart
+  # source imports it. 2.3.3 is the floor because releases before 2.3.2 have a
+  # use-after-free in calls such as resize (opencv_dart issue #464), and 2.3.3
+  # fixes one more. It also keeps out releases whose iOS CMake hook hardcodes a
+  # 12.0 deployment target (rejected by Xcode 27).
+  dartcv4: ^2.3.3
+  # dartcv4's link hook needs the hooks 2.x LinkInput API, but dartcv4 itself
+  # still declares hooks >=1.0.0. With 2.3.3 its native_toolchain_cmake already
+  # asks for hooks 2.1 or newer; this floor stays as a direct guard, since hooks
+  # 1.x fails every profile and release build.
+  hooks: ^2.0.0
+  flutter_litert: ^4.5.0
+  web: ^1.1.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  integration_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  # The .tflite models are not in the package: see "Getting the models" in the
+  # README. Only the small species mapping ships with it.
+  assets:
+    - assets/models/species_mapping.json
+
+  plugin:
+    platforms:
+      ios:
+        dartPluginClass: DogDetectionDart
+      android:
+        dartPluginClass: DogDetectionDart
+      macos:
+        dartPluginClass: DogDetectionDart
+      windows:
+        pluginClass: DogDetectionPlugin
+      linux:
+        pluginClass: DogDetectionPlugin

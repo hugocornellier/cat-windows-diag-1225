@@ -1,0 +1,63 @@
+# Miscellaneous
+*.class
+*.log
+*.pyc
+*.swp
+.DS_Store
+.atom/
+.buildlog/
+.history
+.svn/
+migrate_working_dir/
+
+# IntelliJ related
+*.iml
+*.ipr
+*.iws
+.idea/
+
+# VS Code
+.vscode/
+
+# Flutter/Dart/Pub related
+/pubspec.lock
+**/doc/api/
+.dart_tool/
+.flutter-plugins-dependencies
+/build/
+/coverage/
+
+# Exclude from pub.dev archive (referenced via GitHub URLs)
+assets/screenshots/
+
+# Example Podfiles (gitignored; not needed in the published tarball).
+example/**/Podfile
+example/**/Podfile.lock
+
+# Package tests: not needed by consumers of the published archive.
+test/
+
+# Example app: keep example/lib and example/pubspec.yaml (pub.dev Example tab
+# and pana); exclude scaffolding, tests, and sample images, which only matter
+# when cloning from GitHub.
+example/assets/
+example/android/
+example/ios/
+example/macos/
+example/windows/
+example/linux/
+example/web/
+example/integration_test/
+example/test_driver/
+example/test/
+
+# Internal working notes: useful in the repo, not to package consumers.
+PARETO_PUSH_PROMPT.md
+
+# Model files: hosted in the models-v1 release (and on Hugging Face) and
+# fetched by DogModels.download() or `dart run dog_detection:download_models`.
+# They stay tracked in git: the web download URL at the models-v1 tag uses them.
+assets/models/*.tflite
+
+# Web test harness for model loading: CI only.
+test_harness/
