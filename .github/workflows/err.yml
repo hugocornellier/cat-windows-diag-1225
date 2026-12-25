@@ -1,0 +1,45 @@
+name: model errors reach the caller, ten rounds
+on: push
+permissions: {contents: read}
+jobs:
+  ten:
+    name: ${{ matrix.pkg }} ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        pkg: [cat_detection, dog_detection, animal_detection]
+        os: [linux, windows]
+    runs-on: ${{ matrix.os == 'linux' && 'ubuntu-24.04' || 'windows-2022' }}
+    timeout-minutes: 90
+    defaults: {run: {shell: bash}}
+    steps:
+      - uses: actions/checkout@v7
+        with: {ref: 'err/${{ matrix.pkg }}'}
+      - if: matrix.os == 'linux'
+        run: sudo apt-get update && sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev xvfb libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev nasm
+      - uses: subosito/flutter-action@v2
+        with: {channel: stable, cache: true}
+      - name: Get packages and models
+        working-directory: example
+        run: |
+          for try in 1 2 3; do flutter pub get && dart run ${{ matrix.pkg }}:download_models && break; [ $try = 3 ] && exit 1; sleep 30; done
+      - name: Build
+        working-directory: example
+        run: |
+          for try in 1 2 3; do flutter build ${{ matrix.os }} --debug && break; [ $try = 3 ] && exit 1; sleep 30; done
+      - name: Ten rounds
+        working-directory: example
+        run: |
+          x=(); [ ${{ matrix.os }} = linux ] && x=(xvfb-run -a)
+          ok=0
+          for i in $(seq 1 10); do
+            if "${x[@]}" flutter test integration_test/detect_error_test.dart -d ${{ matrix.os }} > out.txt 2>&1 && grep -q "All tests passed" out.txt; then ok=$((ok+1)); echo "ROUND $i ok"; else echo "ROUND $i FAILED"; tail -40 out.txt; fi
+          done
+          echo "TOTAL $ok of 10"; [ $ok = 10 ]
+      - name: The old code must fail this test
+        working-directory: example
+        run: |
+          git fetch -q --depth 2 origin err/${{ matrix.pkg }}; git checkout -q FETCH_HEAD~1 -- ../lib
+          x=(); [ ${{ matrix.os }} = linux ] && x=(xvfb-run -a)
+          if "${x[@]}" flutter test integration_test/detect_error_test.dart -d ${{ matrix.os }} > out.txt 2>&1; then echo "OLD CODE PASSED"; exit 1; fi
+          grep -E "Expected|Actual|Which|returned" out.txt | head -5; echo "OLD CODE FAILED AS IT SHOULD"
