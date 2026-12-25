@@ -1,4 +1,4 @@
-name: environment release 10x
+name: worker only isolates
 on: push
 
 permissions:
@@ -32,8 +32,8 @@ jobs:
         env:
           TEST_REPEAT_EVENT: workflow_dispatch
           TEST_REPEAT_FILES: example/integration_test/environment_release_test.dart
-          TEST_REPEAT_RUNS: '10'
-          TEST_REPEAT_LANES: desktop-macos
+          TEST_REPEAT_RUNS: '1'
+          TEST_REPEAT_LANES: desktop-macos desktop-linux desktop-linux-arm64 android-example ios-simulator
         run: |
           : > "$RUNNER_TEMP/changes.txt"
           if [ "$TEST_REPEAT_EVENT" = pull_request ]; then
@@ -73,6 +73,10 @@ jobs:
           repository: hcornellier/flutter_litert
           ref: bbe1623d94da99e4df1c12db428e71b545d79fb9
           persist-credentials: false
+
+      - uses: actions/checkout@v7
+        with: {path: .probe}
+      - run: cp .probe/worker_only_test.dart example/integration_test/environment_release_test.dart
 
       # From build-android in flutter-ci.yml, which explains each step.
       - if: matrix.android
