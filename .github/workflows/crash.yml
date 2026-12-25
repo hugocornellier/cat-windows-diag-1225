@@ -1,0 +1,34 @@
+name: GPU start after CPU isolates on Windows
+on: push
+permissions: {contents: read}
+jobs:
+  crash:
+    name: ${{ matrix.lib }} ${{ matrix.mode }}
+    strategy:
+      fail-fast: false
+      matrix:
+        lib: [fixed, old]
+        mode: [calm, load, cut]
+    runs-on: windows-2022
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v7
+        with: {path: probe}
+      - uses: actions/checkout@v7
+        with: {repository: hcornellier/flutter_litert, ref: bbe1623d94da99e4df1c12db428e71b545d79fb9, path: fl, fetch-depth: 0}
+      - if: matrix.lib == 'old'
+        run: git -C fl checkout 4b4c7689859a10492bc35a08dfb26f0c6078add2 -- lib
+      - uses: ./fl/.github/actions/flutter
+        with: {flutter-version: '3.50.0'}
+      - name: Build
+        shell: bash
+        working-directory: fl/example
+        run: |
+          cp ../../probe/crash_probe.dart lib/crash_probe.dart
+          for try in 1 2 3; do flutter pub get && flutter build windows --debug -t lib/crash_probe.dart && break; [ $try = 3 ] && exit 1; sleep 20; done
+      - name: Rounds
+        shell: pwsh
+        run: ./probe/rounds.ps1 ${{ matrix.lib }} ${{ matrix.mode }}
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: {name: 'dumps-${{ matrix.lib }}-${{ matrix.mode }}', path: dumps, if-no-files-found: ignore}
