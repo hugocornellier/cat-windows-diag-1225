@@ -1,0 +1,57 @@
+name: animal_detection
+description: "On-device animal detection, species classification, and body pose estimation using LiteRT (formerly TensorFlow Lite)."
+version: 5.0.3
+repository: https://github.com/hugocornellier/animal_detection
+
+topics:
+  - litert
+  - tflite
+  - animal-detection
+  - computer-vision
+  - on-device-ml
+
+environment:
+  sdk: ">=3.10.0 <4.0.0"
+  # flutter_test in Flutter 3.44 and earlier pins meta 1.18.0, which cannot
+  # coexist with dartcv4 2.3.3 (meta ^1.19.0). 3.47.5 is the validated floor.
+  flutter: ">=3.47.5"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  opencv_dart: ^2.2.2
+  # Direct constraint that sets the oldest dartcv4 an app can get; no Dart
+  # source imports it. 2.3.3 is the floor because releases before 2.3.2 have a
+  # use-after-free in calls such as resize (opencv_dart issue #464), and 2.3.3
+  # fixes one more. It also keeps out releases whose iOS CMake hook hardcodes a
+  # 12.0 deployment target (rejected by Xcode 27).
+  dartcv4: ^2.3.3
+  flutter_litert: ^4.5.0
+  web: ^1.1.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  integration_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  assets:
+    # Model files (.tflite) are no longer bundled: the app gets them at build
+    # time (dart run animal_detection:download_models) or at runtime
+    # (AnimalModelDownloader). Only small data files stay package assets.
+    - assets/models/species_mapping.json
+
+  plugin:
+    platforms:
+      ios:
+        dartPluginClass: AnimalDetectionDart
+      android:
+        dartPluginClass: AnimalDetectionDart
+      macos:
+        dartPluginClass: AnimalDetectionDart
+      windows:
+        dartPluginClass: AnimalDetectionDart
+      linux:
+        dartPluginClass: AnimalDetectionDart
