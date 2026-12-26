@@ -1,0 +1,116 @@
+name: flaky ten whole cat_detection macos
+
+on:
+  push:
+    branches: ['ci/flaky-*']
+
+jobs:
+  integration-macos:
+    name: Integration macOS (${{ matrix.flutter-channel }})
+    runs-on: macos-15
+    continue-on-error: ${{ matrix.flutter-channel == 'beta' }}
+    timeout-minutes: 345
+    strategy:
+      fail-fast: false
+      matrix:
+        flutter-channel: [stable]
+    steps:
+      - uses: actions/checkout@v7
+
+      # The example's video player needs Xcode 26; the runner's default is 16.4.
+      - name: Select Xcode 26.3
+        run: |
+          sudo xcode-select -s /Applications/Xcode_26.3.app/Contents/Developer
+          xcodebuild -version
+          test "$(xcodebuild -version | head -n 1)" = "Xcode 26.3"
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: ${{ matrix.flutter-channel }}
+          cache: true
+
+      - name: Disable Swift Package Manager
+        run: flutter config --no-enable-swift-package-manager
+
+      - name: Cache CocoaPods
+        uses: actions/cache@v6
+        with:
+          path: example/macos/Pods
+          key: pods-macos-${{ hashFiles('example/macos/Podfile.lock') }}
+          restore-keys: pods-macos-
+
+      - name: Install example dependencies
+        run: flutter pub get
+        working-directory: example
+
+      # Cache the dartcv4 native build (OpenCV) as the Linux and Windows jobs do:
+      # `dart run` runs its build hook, about 9 minutes cold on macos-15.
+      - name: Read the resolved dartcv4 version
+        id: dartcv4
+        shell: bash
+        run: |
+          version=$(awk '/^  dartcv4:/{f=1} f && /version:/{gsub(/"/, "", $2); print $2; exit}' example/pubspec.lock)
+          test -n "$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Cache opencv_dart native build
+        uses: actions/cache@v6
+        with:
+          path: example/.dart_tool/hooks_runner/shared
+          key: opencv-native-macos-dartcv4-${{ steps.dartcv4.outputs.version }}-${{ hashFiles('example/pubspec.yaml') }}
+          restore-keys: opencv-native-macos-dartcv4-${{ steps.dartcv4.outputs.version }}-
+
+      - name: Cache model files
+        uses: actions/cache@v6
+        with:
+          path: |
+            example/assets/cat_detection/models
+            example/assets/animal_detection/models
+          key: cat_detection-models-${{ hashFiles('lib/src/model_loading/cat_detection_model_manifest.dart') }}
+
+      # The package ships no model files. Mode A: with no flags the command
+      # scans example/lib for the API it uses and bundles those models (all six
+      # here: the example uses every mode and both pose models). Files already
+      # present with the right SHA-256 are skipped. `dart run` first runs the
+      # dartcv4 native build hook (OpenCV), which takes minutes when cold.
+      - name: Download models (mode A, auto)
+        working-directory: example
+        shell: bash
+        timeout-minutes: 30
+        run: |
+          # A cold dartcv4 build hook downloads the OpenCV source from GitHub
+          # with no retry (a 504 failed 1 of 10 iOS jobs), so try 3 times.
+          for try in 1 2 3; do
+            dart run cat_detection:download_models && break
+            if [ "$try" -eq 3 ]; then echo "::error::download_models failed 3 times"; exit 1; fi
+            echo "::warning::download_models attempt $try failed; retrying in 30 s"
+            sleep 30
+          done
+          # The two cat files in its folder, the four animal_detection files in
+          # animal_detection's folder (shared with that package).
+          test "$(ls assets/cat_detection/models/*.tflite | wc -l)" -eq 2
+          test "$(ls assets/animal_detection/models/*.tflite | wc -l)" -eq 4
+
+      # The app build downloads the OpenCV source from GitHub with no retry of
+      # its own. Do it here with 3 tries; the tests below reuse it, and a
+      # failed test is never run again.
+      - name: Build OpenCV for the app tests
+        working-directory: example
+        shell: bash
+        run: |
+          for try in 1 2 3; do
+            flutter build macos --debug && break
+            if [ "$try" -eq 3 ]; then echo "::error::flutter build macos --debug failed 3 times"; exit 1; fi
+            echo "::warning::flutter build macos --debug attempt $try failed; retrying in 30 s"
+            sleep 30
+          done
+
+      # Due to a Flutter macOS test runner bug, tests must be run one file
+      # at a time with a process kill between runs. Running them together
+      # causes "Failed to foreground app" / "Error waiting for a debug
+      # connection" errors.
+
+      - name: Ten rounds
+        working-directory: example
+        shell: bash
+        run: bash ../.github/ten-macos.sh

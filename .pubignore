@@ -1,0 +1,39 @@
+# .pubignore replaces .gitignore for `pub publish`: the .gitignore entries
+# are repeated here.
+.dart_tool/
+.packages
+*.iml
+.idea/
+.DS_Store
+/pubspec.lock
+CLAUDE.md
+build/
+assets/screenshots/
+example/integration_test/test_images/
+
+# Example Podfiles (gitignored; not needed in the published tarball).
+example/**/Podfile
+example/**/Podfile.lock
+
+# Package tests: not needed by consumers of the published archive
+test/
+
+# Example app: keep example/lib and example/pubspec.yaml (pub.dev Example tab and pana),
+# exclude runner scaffolding and tests, which only matter when cloning from GitHub
+example/android/
+example/ios/
+example/macos/
+example/windows/
+example/linux/
+example/integration_test/
+example/test/
+example/assets/
+example/test_driver/
+
+# Model files: hosted in the models-v1 release (and on Hugging Face) and
+# fetched by CatModels.download() or `dart run cat_detection:download_models`.
+# They stay tracked in git: the web download URL at the models-v1 tag uses them.
+assets/models/*.tflite
+
+# Web test harness for model loading: CI only.
+test_harness/
